@@ -1,0 +1,45 @@
+# OSWorld — KIVI (2-bit, 128-token full-precision residual), Qwen3-VL-8B-Thinking.
+#
+# Other models change model_name; InternVL3.5-38B also uses temperature: 0.6
+# and max_tokens: 4096. See "Models" in README.md.
+name: Qwen3-VL-8B-Thinking_OSWorld_KIVI
+model_name: Qwen/Qwen3-VL-8B-Thinking
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.7
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant: kivi
+  # KIVI needs fa3 (H100), fa4 (B200, head_dim <= 128) or triton.
+  attention_backend: fa4
+  kivi_keys_n_bits: 2
+  kivi_values_n_bits: 2
+  kivi_residual_length: 128
+  disable_cuda_graph: true
+
+benchmarks:
+  osworld:
+    provider_name: docker
+    headless: true
+    observation_type: screenshot
+    sleep_after_execution: 3
+    max_steps: 50
+    num_envs: 8
+    client_password: password
+    path_to_vm: ${OSWORLD_VM_PATH}
+    docker_host: ${OSWORLD_DOCKER_HOST}
+    test_config_base_dir: benchmarks/OSWorld/evaluation_examples
+    test_all_meta_path: benchmarks/OSWorld/evaluation_examples/test_test.json
+    top_p: 0.95
+    temperature: 0.8
+    presence_penalty: 0.0
+    seed: 0
+    max_tokens: 40960

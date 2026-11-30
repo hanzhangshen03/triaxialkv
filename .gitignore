@@ -1,0 +1,12 @@
+experiments
+**/__pycache__/
+debug/
+cache/
+draft/
+logs/
+.vscode/
+datasets/
+.env
+.claude
+benchmarks/claw-eval/tasks/*/fixtures/*.mp4
+benchmarks/claw-eval/tasks/*/fixtures/*.webm

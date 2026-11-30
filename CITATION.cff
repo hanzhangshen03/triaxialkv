@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "TriAxialKV"
+type: software
+license: Apache-2.0
+repository-code: "https://github.com/hanzhangshen03/triaxialkv"
+authors:
+  - family-names: Shen
+    given-names: Hanzhang
+  - family-names: Wu
+    given-names: Haoran
+  - family-names: Zhao
+    given-names: Yiren
+  - family-names: Mullins
+    given-names: Robert
+preferred-citation:
+  type: conference-paper
+  title: "TriAxialKV: Toward Extreme Low-Precision KV-Cache Quantization for Agentic Inference Tasks"
+  authors:
+    - family-names: Shen
+      given-names: Hanzhang
+    - family-names: Wu
+      given-names: Haoran
+    - family-names: Zhao
+      given-names: Yiren
+    - family-names: Mullins
+      given-names: Robert
+  year: 2026
+  collection-title: "Advances in Neural Information Processing Systems"
+  conference:
+    name: "NeurIPS 2026"
+  identifiers:
+    - type: other
+      value: "arXiv:2605.17170"
+      description: "arXiv preprint"
+  url: "https://arxiv.org/abs/2605.17170"

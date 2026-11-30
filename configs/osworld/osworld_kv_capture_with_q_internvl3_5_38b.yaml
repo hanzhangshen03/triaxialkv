@@ -1,0 +1,93 @@
+# KV+Q Cache Capture for OSWorld — InternVL3.5-38B (Qwen3-32B LLM backbone +
+# InternViT-6B vision tower).
+#
+# Tagging: the calibration tagger auto-detects the InternVL family from the
+# tokenizer's added-tokens map (presence of <IMG_CONTEXT>), giving correct
+# IMAGE/OBSERVATION tags on <IMG_CONTEXT> runs and DELIMITER on <img>/</img>.
+# See calibration/chat_templates/internvl.py.
+#
+# Usage:
+#   python main.py --config configs/osworld/osworld_kv_capture_with_q_internvl3_5_38b.yaml
+#
+# After the run:
+#   bash scripts/OSWorld/analyse_perturbation.sh experiments/<this run> OpenGVLab/InternVL3_5-38B
+#   bash scripts/OSWorld/allocate_bitwidth.sh experiments/<this run> 2.3
+
+name: kv_q_capture_InternVL3_5-38B_OSWorld
+model_name: OpenGVLab/InternVL3_5-38B
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.7
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:                     # empty: BF16 KV — capture must see raw values
+  # triton (not flashinfer) for the 38B + 40960-ctx model: flashinfer's
+  # cuda-graph workspace overflows at bs=512 with this geometry
+  # (`batch_prefill_tmp_s` allocator buffer overflow). Triton has no such
+  # limit. KV-capture hooks read the attention module's inputs, so the
+  # captured Q/K/V values are identical across backends — purely a
+  # workspace-budget choice.
+  attention_backend: triton
+
+  # Forward hooks: 4 layers across 64 (~6% sampling density) — same density
+  # as the Qwen3-32B BFCL capture. heads: "all" captures every KV head.
+  # No min_tokens / max_captures filters — keep every extend so the workload
+  # frac (count_extended) is faithful.
+  #
+  # InternVL3.5-38B LLM is Qwen3-32B: 64 layers, 64 q-heads, 8 kv-heads,
+  # head_dim=128. Single GPU (TP=1) so the hook sees all heads at once.
+  #   q_size  = 64 * 128 = 8192
+  #   kv_size =  8 * 128 = 1024
+  #
+  # The LLM lives at language_model.model.* inside InternVLChatModel.
+  # Although internvl.py:570 aliases it as self.model too, named_modules()
+  # de-duplicates by memo: only the first-registered path (language_model.*,
+  # set at internvl.py:545) is emitted, so patterns must use that prefix.
+  # Hooks sit on the attention module, whose inputs come after any QK-norm
+  # and RoPE (the same space as the pooled K). qkv_proj targets are rejected:
+  # their output is the raw projection.
+  forward_hooks:
+    - name: kv_capture_4_layers
+      target_modules:
+        - "language_model.model.layers.0.self_attn.attn"
+        - "language_model.model.layers.16.self_attn.attn"
+        - "language_model.model.layers.31.self_attn.attn"
+        - "language_model.model.layers.63.self_attn.attn"
+      hook_factory: "sglang.srt.debug_utils.kv_cache_capture_hook:kv_cache_capture_hook_factory"
+      config:
+        output_dir: ""
+        q_size: 8192          # 64 q-heads * 128
+        num_kv_heads: 8
+        head_dim: 128
+        heads: "all"
+        capture_every_n: 1
+        max_captures: null
+        min_tokens: 0
+        capture_q: true
+
+benchmarks:
+  osworld:
+    provider_name: docker
+    headless: true
+    observation_type: screenshot
+    sleep_after_execution: 3
+    max_steps: 50
+    num_envs: 5
+    client_password: password
+    path_to_vm: ${OSWORLD_VM_PATH}
+    docker_host: ${OSWORLD_DOCKER_HOST}
+    test_config_base_dir: benchmarks/OSWorld/evaluation_examples
+    test_all_meta_path: benchmarks/OSWorld/evaluation_examples/test_calibration.json
+    top_p: 0.95
+    temperature: 0.6
+    presence_penalty: 0.0
+    seed: 0
+    max_tokens: 4096

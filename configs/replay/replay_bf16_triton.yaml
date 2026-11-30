@@ -1,0 +1,34 @@
+# Offline replay of OSWorld trajectories — BF16 with SGLang Triton prefill and decode, Qwen3-VL-32B-Thinking.
+#
+# Feeds a recorded request trace straight to the engine (no HTTP server) and
+# reports end-to-end throughput. For Qwen3-VL-8B-Thinking change model_name
+# and replay a trace captured with that model.
+name: replay_offline_Qwen3-VL-32B-Thinking_OSWorld_BF16_Triton
+model_name: Qwen/Qwen3-VL-32B-Thinking
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  gpu_memory_utilization: 0.8
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: triton
+  disable_radix_cache: true
+
+benchmarks:
+  replay_offline:
+    # dumped_requests/ written by configs/osworld/osworld_capture_traces.yaml
+    input_folder: experiments/<trace_capture_run>/dumped_requests
+    file_number: 100000
+    req_number: 1000          # first 1000 requests of the trace, by start time
+    req_start: 0
+    warmup_frac: 0
+    batch_size: 500
+    ignore_eos: true
+    skip_warmup: true
+    latency_metrics: false

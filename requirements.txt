@@ -1,0 +1,5 @@
+-e ./serving/sglang/python
+-e ./benchmarks/gorilla/berkeley-function-call-leaderboard[oss_eval_sglang]
+-e ./benchmarks/claw-eval[mock,sandbox]
+-r ./benchmarks/OSWorld/requirements.txt
+pytest

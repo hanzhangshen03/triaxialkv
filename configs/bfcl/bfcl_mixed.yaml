@@ -1,0 +1,39 @@
+# BFCL Memory — TriAxialKV mixed INT2/INT4, Qwen3-32B.
+#
+# Other models change model_name and bfcl_model_name; Qwen3-235B also needs
+# num_gpus: 2 and context_length: 262144; every model has its own
+# mixed_bitwidth_allocation. See "Models" in README.md.
+# The paper reports the mean over three runs with different manual_seed.
+name: Qwen3-32B-FC_BFCL_memory_Mixed_INT2_75
+model_name: Qwen/Qwen3-32B
+manual_seed: 1
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.85
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: triton_mixed_bw_hybrid
+  mixed_bitwidth_kv_cache: true
+  # Share of the KV pool reserved for INT2 pages.
+  mixed_bitwidth_pool_ratio: 0.5
+  mixed_bitwidth_uniform_prefill_2bit: false
+  # Per-tag bit-widths from a calibration capture of this model at 75% INT2,
+  # made with the pipeline in "Calibrating a new model or workload" in
+  # README.md. The paper uses a separate capture for each of the three runs.
+  mixed_bitwidth_allocation: experiments/<capture_dir>/calibration_out/alloc_memory_int2_75.json
+
+benchmarks:
+  bfcl:
+    bfcl_model_name: Qwen/Qwen3-32B-FC
+    categories: memory
+    num_threads: 100
+    run_ids: true
+    run_ids_file: configs/bfcl/test_memory_representative.json

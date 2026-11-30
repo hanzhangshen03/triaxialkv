@@ -1,0 +1,39 @@
+{
+  "chrome": [
+    "030eeff7-b492-4218-b312-701ec99ee0cc",
+    "a96b564e-dbe9-42c3-9ccf-b4498073438a"
+  ],
+  "gimp": [
+    "7b7617bd-57cc-468e-9c91-40c4ec2bcb3d"
+  ],
+  "libreoffice_calc": [
+    "357ef137-7eeb-4c80-a3bb-0951f26a8aff",
+    "3aaa4e37-dc91-482e-99af-132a612d40f3"
+  ],
+  "libreoffice_impress": [
+    "15aece23-a215-4579-91b4-69eec72e18da",
+    "a434992a-89df-4577-925c-0c58b747f0f4"
+  ],
+  "libreoffice_writer": [
+    "66399b0d-8fda-4618-95c4-bfc6191617e9"
+  ],
+  "multi_apps": [
+    "da922383-bfa4-4cd3-bbad-6bebab3d7742",
+    "aceb0368-56b8-4073-b70e-3dc9aee184e0",
+    "00fa164e-2612-4439-992e-157d019a8436",
+    "3a93cae4-ad3e-403e-8c12-65303b271818",
+    "74d5859f-ed66-4d3e-aa0e-93d7a592ce41"
+  ],
+  "os": [
+    "b3d4a89c-53f2-4d6b-8b6a-541fb5d205fa"
+  ],
+  "thunderbird": [
+    "dd84e895-72fd-4023-a336-97689ded257c"
+  ],
+  "vlc": [
+    "cb130f0d-d36f-4302-9838-b3baf46139b6"
+  ],
+  "vs_code": [
+    "982d12a5-beab-424f-8d38-d2a48429e511"
+  ]
+}

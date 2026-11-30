@@ -1,0 +1,38 @@
+{
+  "memory_kv": [
+    "memory_kv_prereq_0-customer-0",
+    "memory_kv_0-customer-0",
+    "memory_kv_prereq_22-student-0",
+    "memory_kv_80-student-0",
+    "memory_kv_prereq_32-notetaker-0",
+    "memory_kv_130-notetaker-0",
+    "memory_kv_prereq_10-healthcare-0",
+    "memory_kv_30-healthcare-0",
+    "memory_kv_prereq_15-finance-0",
+    "memory_kv_55-finance-0"
+  ],
+  "memory_vector": [
+    "memory_vector_prereq_0-customer-0",
+    "memory_vector_0-customer-0",
+    "memory_vector_prereq_22-student-0",
+    "memory_vector_80-student-0",
+    "memory_vector_prereq_32-notetaker-0",
+    "memory_vector_130-notetaker-0",
+    "memory_vector_prereq_10-healthcare-0",
+    "memory_vector_30-healthcare-0",
+    "memory_vector_prereq_15-finance-0",
+    "memory_vector_55-finance-0"
+  ],
+  "memory_rec_sum": [
+    "memory_rec_sum_prereq_0-customer-0",
+    "memory_rec_sum_0-customer-0",
+    "memory_rec_sum_prereq_22-student-0",
+    "memory_rec_sum_80-student-0",
+    "memory_rec_sum_prereq_32-notetaker-0",
+    "memory_rec_sum_130-notetaker-0",
+    "memory_rec_sum_prereq_10-healthcare-0",
+    "memory_rec_sum_30-healthcare-0",
+    "memory_rec_sum_prereq_15-finance-0",
+    "memory_rec_sum_55-finance-0"
+  ]
+}

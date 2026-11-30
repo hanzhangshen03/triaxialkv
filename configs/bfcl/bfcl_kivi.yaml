@@ -1,0 +1,36 @@
+# BFCL Memory — KIVI (2-bit, 128-token full-precision residual), Qwen3-32B.
+#
+# Other models change model_name and bfcl_model_name; Qwen3-235B also needs
+# num_gpus: 2 and context_length: 262144. See "Models" in README.md.
+# The paper reports the mean over three runs with different manual_seed.
+name: Qwen3-32B-FC_BFCL_memory_KIVI
+model_name: Qwen/Qwen3-32B
+manual_seed: 1
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.7
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant: kivi
+  attention_backend: triton
+  kivi_keys_n_bits: 2
+  kivi_values_n_bits: 2
+  kivi_residual_length: 128
+  # KIVI quantizes newly decoded tokens in host-side code, which CUDA graphs
+  # would skip; the server also forces this off when KIVI is enabled.
+  disable_cuda_graph: true
+
+benchmarks:
+  bfcl:
+    bfcl_model_name: Qwen/Qwen3-32B-FC
+    categories: memory
+    num_threads: 100
+    run_ids: true
+    run_ids_file: configs/bfcl/test_memory_representative.json

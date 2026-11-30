@@ -1,0 +1,64 @@
+name: kv_q_capture_Qwen3-235B-FC_BFCL_memory
+model_name: Qwen/Qwen3-235B-A22B-Instruct-2507-FP8
+manual_seed: 3
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.85
+  num_gpus: 2
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: flashinfer
+  context_length: 262144
+
+  # Forward hooks: one spec with six target modules, expanded per-layer by
+  # hook_manager. layer_label auto-derives from the module name
+  # (layer_0 / layer_18 / layer_36 / layer_56 / layer_75 / layer_93).
+  # Qwen3-235B-A22B: 94 layers, 64 q-heads, 4 kv-heads, head_dim=128.
+  # Sizes below are *per-rank* — attention heads are sharded across TP ranks, so the
+  # hook sees 2 KV heads and 32 Q heads on each of the 2 TP ranks.
+  # Keep these in sync with num_gpus above:
+  #   q_size  = 64/2 * 128 = 4096
+  #   kv_size =  4/2 * 128 =  256
+  # The hook stores results under global head IDs (head_id_offset = tp_rank
+  # * num_kv_heads_per_rank), so the two ranks together populate heads 0–3.
+  # Hooks sit on the attention module, whose inputs come after any QK-norm
+  # and RoPE (the same space as the pooled K). qkv_proj targets are rejected:
+  # their output is the raw projection.
+  forward_hooks:
+    - name: kv_capture_6_layers
+      target_modules:
+        - "model.layers.0.self_attn.attn"
+        - "model.layers.18.self_attn.attn"
+        - "model.layers.36.self_attn.attn"
+        - "model.layers.56.self_attn.attn"
+        - "model.layers.75.self_attn.attn"
+        - "model.layers.93.self_attn.attn"
+      hook_factory: "sglang.srt.debug_utils.kv_cache_capture_hook:kv_cache_capture_hook_factory"
+      config:
+        output_dir: ""
+        q_size: 4096           # per-rank: 32 q-heads * 128
+        num_kv_heads: 2        # per-rank
+        head_dim: 128
+        heads: "all"          # this rank's local heads (re-mapped to global)
+        capture_every_n: 1
+        max_captures: null    # unlimited — keep every extend
+        min_tokens: 0         # don't drop short post-cache-hit extends
+        capture_q: true
+
+benchmarks:
+  bfcl:
+    bfcl_model_name: Qwen/Qwen3-235B-A22B-Instruct-2507-FC
+    categories: [memory_kv, memory_vector, memory_rec_sum]
+    run_ids: true
+    run_ids_file: configs/bfcl/calibration_memory_representative.json
+    # Concurrent threads exercise prefix caching naturally — the system
+    # prompt + tool defs are written once and reused across questions in
+    # the same scenario, which is what count_extended is meant to reflect.
+    num_threads: 4

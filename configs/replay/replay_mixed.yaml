@@ -1,0 +1,40 @@
+# Offline replay of OSWorld trajectories — TriAxialKV mixed INT2/INT4, Qwen3-VL-32B-Thinking.
+#
+# Feeds a recorded request trace straight to the engine (no HTTP server) and
+# reports end-to-end throughput. For Qwen3-VL-8B-Thinking change model_name
+# and replay a trace captured with that model.
+name: replay_offline_Qwen3-VL-32B-Thinking_OSWorld_Mixed
+model_name: Qwen/Qwen3-VL-32B-Thinking
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  gpu_memory_utilization: 0.8
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: triton_mixed_bw_hybrid
+  mixed_bitwidth_kv_cache: true
+  # Share of the KV pool reserved for INT2 pages.
+  mixed_bitwidth_pool_ratio: 0.85
+  # Per-tag bit-widths from the model's calibration capture at 85% INT2, made
+  # with the pipeline in "Calibrating a new model or workload" in README.md.
+  mixed_bitwidth_allocation: experiments/<capture_dir>/calibration_out/alloc_osworld_int2_85.json
+  disable_radix_cache: true
+
+benchmarks:
+  replay_offline:
+    # dumped_requests/ written by configs/osworld/osworld_capture_traces.yaml
+    input_folder: experiments/<trace_capture_run>/dumped_requests
+    file_number: 100000
+    req_number: 1000          # first 1000 requests of the trace, by start time
+    req_start: 0
+    warmup_frac: 0
+    batch_size: 500
+    ignore_eos: true
+    skip_warmup: true
+    latency_metrics: false

@@ -1,0 +1,92 @@
+# Mixed-bitwidth KV cache eval on the claw-eval multimodal EVALUATION split,
+# for Qwen3.5-4B (hybrid attention). The mixed_bitwidth_allocation below is the
+# alloc json produced by the capture -> analyse -> allocate pipeline:
+#   configs/claw_eval/claw_eval_kv_capture_with_q_4b.yaml  (capture)
+#   scripts/claw_eval/analyse_perturbation.sh
+#   scripts/claw_eval/allocate_bitwidth.sh              (50% INT2)
+
+name: Qwen3_5-4B_MixedBW_INT2_50_claw_eval_multimodal
+model_name: Qwen/Qwen3.5-4B
+manual_seed: 3
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.7
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: triton_mixed_bw_hybrid
+  mixed_bitwidth_kv_cache: true
+  mixed_bitwidth_pool_ratio: 0.5
+  mixed_bitwidth_uniform_prefill_2bit: false
+  # Enable bitwidth-aware radix prefix caching (MambaRadixCache) for the
+  # mixed-bw KV cache on this hybrid GDN model. Without this, the registry
+  # silently falls back to ChunkCache (no cross-request/prefix reuse).
+  # Requires the overlap scheduler ON (default) — the page-32 mamba boundary
+  # strategy needs the extra buffer; do NOT set disable_radix_cache here.
+  enable_mixed_bw_mamba_radix: true
+  # Per-tag bitwidth allocation from a Qwen3.5-4B capture at 50% INT2, all
+  # three axes. For the axis ablation, allocate with one axis dropped (see
+  # "Axis ablation" in README.md). This tag set has 26 tags (> 22), so the
+  # allocator uses the greedy solver.
+  mixed_bitwidth_allocation: experiments/<capture_dir>/calibration_out/alloc_multimodal_int2_50.json
+  reasoning_parser: qwen3
+  tool_call_parser: qwen3_coder
+
+benchmarks:
+  claw_eval:
+    # claw-eval agent config, inlined here so the whole eval is one file.
+    # model_id / base_url / api_key below are overridden by the server launched
+    # above (main.py passes --model / --base-url / --api-key); kept for clarity.
+    # A plain path string is still accepted here for backward compatibility.
+    claw_config:
+      model:
+        api_key: dummy
+        # model_id is intentionally omitted: main.py passes --model from the
+        # top-level model_name (the model served by sglang), which overrides it.
+        context_window: 262144
+        temperature: 1.0
+        # Multimodal eval on a vision-capable model. Without this the default is
+        # [text], which SILENTLY skips image/video referenced in task prompts.
+        input_modalities: [text, image, video]
+        extra_body:
+          # Qwen3.5 "thinking / general tasks" sampling preset (HF model card).
+          top_p: 0.95
+          top_k: 20
+          min_p: 0.0
+          presence_penalty: 1.5
+          # No max_tokens: the 262144 context window is the real ceiling and
+          # sglang budgets each turn to (context - input). A static cap both
+          # truncates reasoning mid-<think> and 400s on long-input turns.
+          chat_template_kwargs:
+            force_nonempty_content: true
+      judge:
+        api_key: ${OPENROUTER_API_KEY}
+        base_url: https://openrouter.ai/api/v1
+        model_id: google/gemini-3-flash-preview
+        enabled: true
+      defaults:
+        trace_dir: traces
+        tasks_dir: tasks
+    tag: multimodal          # task tag: general / multimodal / user_agent / multi_service
+    # Evaluation split (91 tasks) — the 10 calibration tasks are excluded.
+    # Regenerate with scripts/claw_eval/make_calibration_split.py
+    task_list: benchmarks/claw-eval/task_splits/multimodal_evaluation.txt
+    trials: 3
+    parallel: 6              # 10 caused task timeouts
+    sandbox: true            # run agent tools inside Docker sandbox containers
+
+    # filter: T105           # only tasks whose dir name contains this substring
+    # range: "105-205"       # only tasks in this numeric ID range
+    # no_judge: true         # disable LLM judge scoring
+    # judge_model: google/gemini-3-flash-preview
+    # sandbox_image: claw-eval-agent:latest
+    # port_base_offset: 400  # offset mock-service ports when running multiple batches
+    # continue_dir: experiments/<prev_run>/claw_eval/<model>_<date>  # resume a batch
+    # rerun_errors: experiments/<run_dir>/claw_eval/<model_dir>

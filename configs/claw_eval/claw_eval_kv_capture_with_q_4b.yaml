@@ -1,0 +1,114 @@
+# KV+Q Cache Capture on the claw-eval multimodal calibration split.
+#
+# Usage:
+#   python main.py --config configs/claw_eval/claw_eval_kv_capture_with_q_4b.yaml
+#
+# After the run:
+#   bash scripts/claw_eval/analyse_perturbation.sh experiments/<this run> Qwen/Qwen3.5-4B
+#   bash scripts/claw_eval/allocate_bitwidth.sh experiments/<this run> 3.0
+
+name: kv_q_capture_Qwen3.5-4B_claw_eval_multimodal
+model_name: Qwen/Qwen3.5-4B
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.8
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: flashinfer
+  reasoning_parser: qwen3
+  tool_call_parser: qwen3_coder
+
+  # Forward hooks: one spec with four target modules, expanded per-layer by
+  # hook_manager. layer_label auto-derives from the module name
+  # (layer_3 / layer_11 / layer_19 / layer_31).
+  # Qwen3.5-4B is a HYBRID model (full_attention_interval=4): only every 4th
+  # layer (indices 3, 7, 11, 15, 19, 23, 27, 31) is full attention;
+  # the rest are linear_attention (GatedDeltaNet) with no K/V to capture. We
+  # sample 4 full-attention layers spanning depth. NOTE: the attention layer
+  # has NO `self_attn` submodule — the attention module sits directly on the
+  # layer, so the path is model.layers.N.attn (not ...self_attn.attn). List the
+  # layers explicitly: a wildcard such as model.layers.*.attn also matches the
+  # linear layers' model.layers.N.linear_attn.attn, which the hook cannot read.
+  #   32 layers, 16 q-heads, 4 kv-heads, head_dim=256. Single GPU (TP=1) so
+  #   the hook sees all heads at once.
+  #   q_size  = 16 * 256 = 4096   (true Q width; the output gate is split off
+  #                                before the attention module)
+  #   kv_size =  4 * 256 = 1024
+  # Hooks sit on the attention module, whose inputs come after any QK-norm
+  # and RoPE (the same space as the pooled K). qkv_proj targets are rejected:
+  # their output is the raw projection.
+  forward_hooks:
+    - name: kv_capture_4_layers
+      target_modules:
+        - "model.layers.3.attn"
+        - "model.layers.11.attn"
+        - "model.layers.19.attn"
+        - "model.layers.31.attn"
+      hook_factory: "sglang.srt.debug_utils.kv_cache_capture_hook:kv_cache_capture_hook_factory"
+      config:
+        output_dir: ""
+        q_size: 4096          # 16 q-heads * 256
+        num_kv_heads: 4
+        head_dim: 256
+        heads: "all"          # capture all 4 KV heads (and matching Q groups)
+        capture_every_n: 1
+        max_captures: null    # unlimited — keep every extend
+        min_tokens: 0         # don't drop short post-cache-hit extends
+        capture_q: true
+
+benchmarks:
+  claw_eval:
+    # claw-eval agent config, inlined here so the whole eval is one file.
+    # base_url / api_key are overridden by the sglang server launched above
+    # (main.py passes --model / --base-url / --api-key). A path string is still
+    # accepted here for backward compatibility.
+    # Sampling matches the evaluation config, so the capture sees the same
+    # kind of trajectories.
+    claw_config:
+      model:
+        api_key: dummy
+        # model_id omitted: main.py passes --model from the top-level model_name.
+        context_window: 262144
+        temperature: 1.0
+        # Multimodal eval on a vision-capable model. Without this the default is
+        # [text], which SILENTLY skips image/video referenced in task prompts.
+        input_modalities: [text, image, video]
+        extra_body:
+          # Qwen3.5 "thinking / general tasks" sampling preset (HF model card).
+          top_p: 0.95
+          top_k: 20
+          min_p: 0.0
+          presence_penalty: 1.5
+          # No max_tokens: the 262144 context window is the real ceiling and
+          # sglang budgets each turn to (context - input). A static cap both
+          # truncates reasoning mid-<think> and 400s on long-input turns.
+          chat_template_kwargs:
+            force_nonempty_content: true
+      judge:
+        api_key: ${OPENROUTER_API_KEY}
+        base_url: https://openrouter.ai/api/v1
+        model_id: google/gemini-3-flash-preview
+        enabled: true
+      defaults:
+        trace_dir: traces
+        tasks_dir: tasks
+    tag: multimodal
+    # Calibration split (10 tasks, category-stratified 10% of the 101
+    # multimodal tasks). Regenerate with scripts/claw_eval/make_calibration_split.py
+    task_list: benchmarks/claw-eval/task_splits/multimodal_calibration.txt
+    trials: 1
+    # Concurrent tasks exercise prefix caching naturally — the shared system
+    # prompt is written once and reused, which is what count_extended is
+    # meant to reflect (same rationale as the BFCL capture config).
+    parallel: 4
+    sandbox: true
+    no_judge: true           # capture only cares about traffic, skip judge cost

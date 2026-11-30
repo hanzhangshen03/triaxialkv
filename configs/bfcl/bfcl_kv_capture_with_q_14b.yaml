@@ -1,0 +1,57 @@
+name: kv_q_capture_Qwen3-14B-FC_BFCL_memory
+model_name: Qwen/Qwen3-14B
+manual_seed: 1
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.9
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: flashinfer
+
+  # Forward hooks: one spec with four target modules, expanded per-layer by
+  # hook_manager. layer_label auto-derives from the module name
+  # (layer_0 / layer_10 / layer_19 / layer_39).
+  # Qwen3-14B: 40 layers, 40 q-heads, 8 kv-heads, head_dim=128. Single GPU
+  # (TP=1) so the hook sees all heads at once.
+  #   q_size  = 40 * 128 = 5120
+  #   kv_size =  8 * 128 = 1024
+  # Hooks sit on the attention module, whose inputs come after any QK-norm
+  # and RoPE (the same space as the pooled K). qkv_proj targets are rejected:
+  # their output is the raw projection.
+  forward_hooks:
+    - name: kv_capture_4_layers
+      target_modules:
+        - "model.layers.0.self_attn.attn"
+        - "model.layers.10.self_attn.attn"
+        - "model.layers.19.self_attn.attn"
+        - "model.layers.39.self_attn.attn"
+      hook_factory: "sglang.srt.debug_utils.kv_cache_capture_hook:kv_cache_capture_hook_factory"
+      config:
+        output_dir: ""
+        q_size: 5120          # 40 q-heads * 128
+        num_kv_heads: 8
+        head_dim: 128
+        heads: "all"          # capture all 8 KV heads (and matching Q groups)
+        capture_every_n: 1
+        max_captures: null    # unlimited — keep every extend
+        min_tokens: 0         # don't drop short post-cache-hit extends
+        capture_q: true
+
+benchmarks:
+  bfcl:
+    bfcl_model_name: Qwen/Qwen3-14B-FC
+    categories: [memory_kv, memory_vector, memory_rec_sum]
+    run_ids: true
+    run_ids_file: configs/bfcl/calibration_memory_representative.json
+    # Concurrent threads exercise prefix caching naturally — the system
+    # prompt + tool defs are written once and reused across questions in
+    # the same scenario, which is what count_extended is meant to reflect.
+    num_threads: 4

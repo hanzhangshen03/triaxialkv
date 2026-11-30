@@ -1,0 +1,26 @@
+# BFCL Memory — OSCAR (INT2 KV with rotations), Qwen3-32B.
+#
+# OSCAR runs in its own SGLang fork and conda env, so main.py does not launch
+# it: start OSCAR's server for the model first (see "OSCAR baseline" in
+# README.md), then run this config, which only attaches to it.
+# Other models change model_name and bfcl_model_name.
+name: Qwen3-32B-FC_BFCL_memory_OSCAR_INT2
+model_name: Qwen/Qwen3-32B
+manual_seed: 1
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: external
+  server_endpoint: localhost
+  port: 30001
+
+benchmarks:
+  bfcl:
+    bfcl_model_name: Qwen/Qwen3-32B-FC
+    categories: memory
+    num_threads: 100
+    run_ids: true
+    run_ids_file: configs/bfcl/test_memory_representative.json

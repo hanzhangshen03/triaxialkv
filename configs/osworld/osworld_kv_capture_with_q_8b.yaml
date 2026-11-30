@@ -1,0 +1,75 @@
+# KV+Q Cache Capture config for OSWorld — Qwen3-VL-8B-Thinking.
+#
+# Usage:
+#   python main.py --config configs/osworld/osworld_kv_capture_with_q_8b.yaml
+#
+# After the run:
+#   bash scripts/OSWorld/analyse_perturbation.sh experiments/<this run> Qwen/Qwen3-VL-8B-Thinking
+#   bash scripts/OSWorld/allocate_bitwidth.sh experiments/<this run> 2.3
+
+name: kv_q_capture_Qwen3-VL-8B-Thinking_OSWorld
+model_name: Qwen/Qwen3-VL-8B-Thinking
+manual_seed: 0
+
+path:
+  pretrained_model:
+  save_dir: ./experiments
+
+serving_framework:
+  backend: sglang
+  server_endpoint: localhost
+  port: 30000
+  gpu_memory_utilization: 0.55
+  num_gpus: 1
+  dtype: bfloat16
+  kv_quant:
+  attention_backend: flashinfer
+
+  # Forward hooks: one spec with four target modules, expanded per-layer by
+  # hook_manager. layer_label auto-derives from the module name
+  # (layer_0 / layer_9 / layer_17 / layer_35).
+  # Hooks sit on the attention module, whose inputs are post-QK-norm and
+  # post-MRoPE (the same space as the pooled K). qkv_proj targets are rejected:
+  # they capture raw projections.
+  # Qwen3-VL-8B: 36 layers, 32 q-heads, 8 kv-heads, head_dim=128.
+  # Single GPU — no TP sharding, so sizes are global:
+  #   q_size  = 32 * 128 = 4096
+  #   kv_size =  8 * 128 = 1024
+  forward_hooks:
+    - name: kv_capture_4_layers
+      target_modules:
+        - "model.layers.0.self_attn.attn"
+        - "model.layers.9.self_attn.attn"
+        - "model.layers.17.self_attn.attn"
+        - "model.layers.35.self_attn.attn"
+      hook_factory: "sglang.srt.debug_utils.kv_cache_capture_hook:kv_cache_capture_hook_factory"
+      config:
+        output_dir: ""
+        q_size: 4096
+        num_kv_heads: 8
+        head_dim: 128
+        # 3 of 8 KV heads (→ 12 of 32 Q heads via gqa_ratio=4); subsample 1/4 steps.
+        heads: [0, 3, 5]
+        capture_every_n: 4
+        max_captures: null
+        min_tokens: 0
+        capture_q: true
+
+benchmarks:
+  osworld:
+    provider_name: docker
+    headless: true
+    observation_type: screenshot
+    sleep_after_execution: 3
+    max_steps: 50
+    num_envs: 1
+    client_password: password
+    path_to_vm: ${OSWORLD_VM_PATH}
+    docker_host: ${OSWORLD_DOCKER_HOST}
+    test_config_base_dir: benchmarks/OSWorld/evaluation_examples
+    test_all_meta_path: benchmarks/OSWorld/evaluation_examples/test_calibration.json
+    top_p: 0.95
+    temperature: 0.8
+    presence_penalty: 0.0
+    seed: 0
+    max_tokens: 40960
